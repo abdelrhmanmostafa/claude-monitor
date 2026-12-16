@@ -25,4 +25,4 @@ The widget uses the login Claude Code saved on your computer and sends it only t
 
 ## Build it yourself
 
-Mac: `bash build-mac.sh`. Windows: install Rust, the Visual Studio C++ build tools and Yarn, then `yarn install` and `yarn build --no-bundle`.
+On Windows, install Rust, the Visual Studio C++ build tools and Yarn, then `yarn install` and `yarn build --no-bundle`.
