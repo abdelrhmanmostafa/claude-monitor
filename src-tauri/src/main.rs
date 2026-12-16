@@ -208,6 +208,25 @@ fn watch_claude(app: AppHandle, mut was_open: bool) {
     });
 }
 
+/// Installs new releases by itself and restarts. On a Mac, Homebrew does the updating.
+#[cfg(windows)]
+fn keep_updated(app: AppHandle) {
+    use tauri_plugin_updater::UpdaterExt;
+    std::thread::spawn(move || loop {
+        let result = tauri::async_runtime::block_on(async {
+            if let Some(update) = app.updater()?.check().await? {
+                update.download_and_install(|_, _| {}, || {}).await?;
+            }
+            Ok::<_, tauri_plugin_updater::Error>(())
+        });
+        // Offline or GitHub unreachable: the next round tries again.
+        if let Err(e) = result {
+            eprintln!("update check failed: {e}");
+        }
+        std::thread::sleep(Duration::from_secs(6 * 60 * 60));
+    });
+}
+
 fn show_widget(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         w.show().ok();
@@ -225,7 +244,7 @@ fn setup_tray(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
     TrayIconBuilder::new()
         .icon(app.default_window_icon().ok_or("missing app icon")?.clone())
-        .tooltip("Claude Monitor")
+        .tooltip(format!("Claude Monitor {}", app.package_info().version))
         .menu(&Menu::with_items(app, &[&show, &autostart, &quit])?)
         .show_menu_on_left_click(false)
         .on_tray_icon_event(|tray, event| {
@@ -261,6 +280,11 @@ fn main() {
                 show_widget(app.handle());
             }
             watch_claude(app.handle().clone(), !hidden);
+            #[cfg(windows)]
+            if !cfg!(debug_assertions) {
+                app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
+                keep_updated(app.handle().clone());
+            }
             Ok(())
         })
         .on_window_event(move |window, event| match event {
